@@ -135,6 +135,7 @@ footer .l{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
 @media(min-width:1400px){.follow{display:flex}}
 .work.live .tap.igt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:#fff;font-size:2.2rem;font-family:inherit;background:linear-gradient(160deg,#7c3aed,#db2777 60%,#f59e0b)}.work.live .tap.igt small{font-size:.8rem;font-weight:600;padding:0 12px}
 .igv{position:fixed;inset:0;z-index:40;background:rgba(5,2,11,.9);display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:16px}.igv.open{display:flex}.igv iframe{width:min(380px,92vw);height:min(640px,calc(100vh - 140px));border:0;border-radius:16px;background:#fff}.igv .row{display:flex;gap:10px}
+.m.dots{display:flex;gap:5px;padding:13px 14px}.m.dots i{width:7px;height:7px;border-radius:50%;background:#a99cc4;animation:bl 1.1s infinite ease-in-out}.m.dots i:nth-child(2){animation-delay:.18s}.m.dots i:nth-child(3){animation-delay:.36s}@keyframes bl{0%,80%,100%{opacity:.25}40%{opacity:1}}@media(prefers-reduced-motion:reduce){.m.dots i{animation:none}}
 /* responsive */
 @media(max-width:1080px){
  .grid6{grid-template-columns:repeat(3,1fr)}
@@ -306,7 +307,7 @@ footer .l{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
 
 <script>
 var SITE={
- AI_ENDPOINT:'', /* paste your Cloudflare Worker URL here to switch on the AI assistant */
+ AI_ENDPOINT:'https://rajvan-ai.rajvanstudio.workers.dev', /* paste your Cloudflare Worker URL here to switch on the AI assistant */
  social:{youtube:'https://youtube.com/@raviv_godlike_editors',instagram:'https://instagram.com/raviv_godlike_editors',facebook:'https://www.facebook.com/share/1Jyi4Ax1Rc/',x:'https://x.com/Raviv_Godlike',threads:'https://www.threads.com/@raviv_godlike_editors'},
  reelFiles:['reels/reel1.mp4','reels/reel2.mp4','reels/reel3.mp4','reels/reel4.mp4'], /* your reel videos, played at random */
  reelLinks:['https://www.instagram.com/reel/DgZ-Bg8o7VR/','https://www.instagram.com/reel/DgNG0GaoT8m/','https://www.instagram.com/reel/DfoRIuQTk-x/','https://www.instagram.com/reel/Dc8o7hLPBdn/'] /* used if the video files aren't uploaded */
@@ -321,34 +322,66 @@ var AI_ENDPOINT=SITE.AI_ENDPOINT;
 var KEY='c3886395-90e7-47b1-8b70-acb3ab8c2587',MAIL='rajvanstudio.contact@gmail.com';
 function $(i){return document.getElementById(i)}
 var box=$('chatbox'),log=$('clog'),chips=$('cchips'),form=$('cform'),inp=$('cin'),fab=$('fab');
-var data={},i=0,hist=[],sent=false,count=0,started=false,busy=false;
+var data={},notes=[],i=0,hist=[],sent=false,count=0,started=false,busy=false,talking=false,pending=[];
+var EM=/[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+/;
+var FIELDS={name:'name',email:'email',service:'service',project:'details',details:'details',deadline:'deadline',budget:'budget',link:'links',links:'links'};
+function pick(a){return a[Math.floor(Math.random()*a.length)]}
 var steps=[
 {k:'name',q:'Hey! I’m Rajvan’s assistant. What’s your name?'},
-{k:'email',q:'Nice to meet you, {name}. What email can Rajvan reach you on?'},
-{k:'service',q:'What do you need help with?',chips:['Video editing','Photo editing','Thumbnail design','Graphic design','Writing','Social media content']},
-{k:'details',q:'Tell me a bit about the project: what it’s for and the style you like.'},
-{k:'deadline',q:'When do you need it by?'},
-{k:'budget',q:'Do you have a budget in mind? Rajvan will confirm the final price with you.',chips:['Not sure yet']},
-{k:'links',q:'If you have reference videos or raw footage, paste a link (Google Drive, WeTransfer…). Please don’t send files here. Type “none” if you don’t have any.',chips:['none']}
+{k:'email',ack:['Nice to meet you, {name}.','Great to meet you, {name}.','Hey {name}, welcome!'],q:'What email can Rajvan reach you on?'},
+{k:'service',ack:['Perfect, thanks.','Got it, thank you.','Great, noted.'],q:'What do you need help with?',chips:['Video editing','Photo editing','Thumbnail design','Graphic design','Writing','Social media content']},
+{k:'details',ack:['Nice, that’s right up Rajvan’s street.','Good choice.','Love it.'],q:'Tell me a bit about the project: what it’s for and the style you like.'},
+{k:'deadline',ack:['Sounds good.','Cool, that helps a lot.','Got it.'],q:'When do you need it by?'},
+{k:'budget',ack:['Okay, noted.','Thanks, that helps Rajvan plan.'],q:'Do you have a budget in mind? Rajvan will confirm the final price with you.',chips:['Not sure yet']},
+{k:'links',ack:['Almost done.','Last one, I promise.'],q:'If you have reference videos or raw footage, paste a link (Google Drive, WeTransfer…). Please don’t send files here. Type “none” if you don’t have any.',chips:['none']}
 ];
-function say(t,u){var d=document.createElement('div');d.className='m '+(u?'u':'b');d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight}
+function say(t,u){var d=document.createElement('div');d.className='m '+(u?'u':'b');d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+function dots(){var d=document.createElement('div');d.className='m b dots';d.innerHTML='<i></i><i></i><i></i>';log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
 function setChips(a){chips.innerHTML='';(a||[]).forEach(function(t){var b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=function(){handle(t)};chips.appendChild(b)})}
-function ask(){var s=steps[i];say(s.q.replace('{name}',data.name||'there'));setChips(s.chips)}
-function toggle(open){var o=open===undefined?!box.classList.contains('open'):open;box.classList.toggle('open',o);fab.setAttribute('aria-expanded',o);if(o&&!started){started=true;if(AI_ENDPOINT){hist=[{role:'user',content:'Hi'}];ai()}else{ask()}}if(o)setTimeout(function(){inp.focus()},50)}
+function bot(text,chipArr){talking=true;setChips();var d=dots();setTimeout(function(){d.className='m b';d.textContent=text;log.scrollTop=log.scrollHeight;setChips(chipArr===undefined?(sent?[]:ctx()):chipArr);talking=false;if(pending.length)flow(pending.shift())},Math.min(1500,550+text.length*10))}
+function ctx(){return i<steps.length?steps[i].chips:['Send it','Change something']}
+function fill(t){return t.replace('{name}',data.name||'there')}
+function ask(ack){var s=steps[i];bot(fill((ack&&s.ack?pick(s.ack)+' ':'')+s.q),s.chips)}
+function again(){return i<steps.length?'\n\n'+fill(steps[i].q):''}
+function toggle(open){var o=open===undefined?!box.classList.contains('open'):open;box.classList.toggle('open',o);fab.setAttribute('aria-expanded',o);if(o&&!started){started=true;if(AI_ENDPOINT){hist=[{role:'user',content:'Hi'}];ai()}else{ask(false)}}if(o)setTimeout(function(){inp.focus()},50)}
 fab.addEventListener('click',function(){toggle()});$('cclose').addEventListener('click',function(){toggle(false)});$('openchat').addEventListener('click',function(){toggle(true)});
 function handle(t){t=String(t).trim().slice(0,500);if(!t||busy||sent||$('hp').value)return;if(++count>40)return;say(t,true);inp.value='';setChips();if(AI_ENDPOINT){hist.push({role:'user',content:t});ai()}else flow(t)}
-function summary(){return 'Service: '+data.service+'\nProject: '+data.details+'\nDeadline: '+data.deadline+'\nBudget: '+data.budget+'\nLinks: '+data.links}
+function summary(){return 'Name: '+data.name+'\nEmail: '+data.email+'\nService: '+data.service+'\nProject: '+data.details+'\nDeadline: '+data.deadline+'\nBudget: '+data.budget+'\nLinks: '+data.links+(notes.length?'\nQuestions for Rajvan: '+notes.join(' / '):'')}
+function recap(intro){bot(intro+'\n\n'+summary()+'\n\nShall I send it? You can also tell me to change anything, like “change my deadline to Friday”.',['Send it','Change something'])}
+function cap(w){return w.charAt(0).toUpperCase()+w.slice(1).toLowerCase()}
+function extractName(t){var x=t.trim().replace(/[.!?]+$/,'');x=x.replace(/^(hello|hi|hey|hii|heya|yo|good (morning|afternoon|evening))[\s,!.]*/i,'');var m=x.match(/(?:my name is|my name's|name is|name to|i am|i'm|im|i m|this is|call me|it's|its|they call me|myself)\s+([^\d@]+)/i);if(m)x=m[1];x=x.replace(/\b(here|and)\b.*$/i,'').trim();var w=x.split(/\s+/).filter(Boolean);if(!w.length||w.length>3||/[@\d]/.test(x))return '';return w.map(cap).join(' ')}
+function mapService(t){var l=t.toLowerCase();if(/thumb/.test(l))return 'Thumbnail design';if(/photo|image|picture/.test(l))return 'Photo editing';if(/graphic|logo|poster|banner|design/.test(l))return 'Graphic design';if(/writ|script|blog|caption/.test(l))return 'Writing';if(/video|reel|edit|short|youtube|vlog/.test(l))return 'Video editing';if(/social|instagram|insta|content|post/.test(l))return 'Social media content';return t}
 function flow(t){
-if(i>=steps.length){if(/^(send|yes|yep|ok|okay|confirm)/i.test(t)){submit()}else{setTimeout(function(){say('No problem, nothing was sent. Close the chat and reopen it if you want to start again.')},300)}return}
-var s=steps[i];
-if(s.k==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)){setTimeout(function(){say('That email doesn’t look right. Could you check it?')},300);return}
-data[s.k]=s.k==='name'?t.replace(/(^|\s)\S/g,function(c){return c.toUpperCase()}):t;i++;
-if(i<steps.length){setTimeout(ask,450)}else{setTimeout(function(){say('Thanks, '+data.name+'! Here’s what I’ll send to Rajvan:\n\n'+summary()+'\n\nShall I send it?');setChips(['Send it','Cancel'])},450)}}
-function ai(){busy=true;fetch(AI_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:hist.slice(-20)})}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){busy=false;hist.push({role:'assistant',content:String(j.reply||'')});say(String(j.reply||''));if(j.lead&&typeof j.lead==='object'){data=j.lead;submit()}}).catch(function(){busy=false;AI_ENDPOINT='';data={};i=0;say('Sorry, I’m having trouble thinking right now. Let me just take your details instead.');setTimeout(ask,600)})}
-function submit(){busy=true;var fd=new FormData();fd.append('access_key',KEY);fd.append('subject','New Rajvan Studio enquiry');fd.append('from_name','Rajvan Studio website');fd.append('botcheck','');
-var msg='';Object.keys(data).forEach(function(k){if(k==='name'||k==='email')return;msg+=k+': '+String(data[k]).slice(0,1000)+'\n'});
+if(talking){pending.push(t);return}
+var low=t.toLowerCase(),m;
+if(/\b(are you|r u|is this)\b.*\b(human|bot|ai|robot|real|person|machine)\b/.test(low)){bot('I’m Rajvan’s website assistant, an automated helper rather than a person. I pass everything you tell me straight to Rajvan, and he replies himself.'+again());return}
+m=t.match(/\b(?:change|edit|correct|update|fix|set)\s+(?:my\s+|the\s+)?(name|email|service|project|details|deadline|budget|links?)\s*(?:to|as|is|:|=)?\s*(.+)/i);
+if(m&&m[2].trim()&&data[FIELDS[m[1].toLowerCase()]]!==undefined){var f=FIELDS[m[1].toLowerCase()],v=m[2].trim();
+if(f==='name'){v=extractName(v);if(!v){bot('Sorry, I didn’t catch the name. What should I put?');return}}
+else if(f==='email'){var e=v.match(EM);if(!e){bot('That email doesn’t look right. Could you check it?');return}v=e[0]}
+else if(f==='service')v=mapService(v);
+data[f]=v;var lbl=m[1].toLowerCase();
+if(i>=steps.length){recap('Done, I’ve updated your '+lbl+'. Here’s the latest:')}else{bot('Done, I’ve updated your '+lbl+'.'+again())}
+return}
+if(i>=steps.length){
+if(/^(send|yes|yep|yeah|yup|ya|ok|okay|sure|confirm|go ahead|looks good|perfect|done|submit)\b/i.test(t)){submit();return}
+if(/^(no|nope|cancel|change|wrong|edit)/i.test(t)){bot('No worries. Tell me what to change, for example “change my deadline to Friday”, or say send when it looks right.',['Send it']);return}
+bot('I can update any detail if you tell me, for example “change my name to Sam”. Or say send when it looks right.',['Send it','Change something']);return}
+var s=steps[i],v2=t;
+if(s.k!=='details'&&(/\?/.test(t)||/^(price|cost|rates?|pricing)\b/i.test(t))&&/\b(price|prices|pricing|cost|how much|charge|rates?|quote|fees?)\b/.test(low)){bot('Rajvan confirms prices personally once he’s seen the project, so there’s no fixed rate list. Let me grab the details first and he’ll send you a quote.'+again());return}
+if(s.k!=='details'&&s.k!=='links'&&/^(what|how|when|where|why|who|which|can|could|do|does|is|are|will|would|should)\b[\s\S]*\?$/i.test(t)){notes.push(t.slice(0,200));bot('Good question. I’ve noted it for Rajvan so he can answer it properly.'+again());return}
+if(s.k==='name'){v2=extractName(t);if(!v2){bot(/^(hi|hello|hey|hii|yo)\b/i.test(t)&&t.split(/\s+/).length<3?'Hi there! What’s your name?':'Sorry, I didn’t catch that. What should I call you?');return}}
+else if(s.k==='email'){var e2=t.match(EM);if(!e2){bot('That email doesn’t look right. Could you check it?');return}v2=e2[0]}
+else if(s.k==='service')v2=mapService(t);
+else if(s.k==='links'&&/^(i have (it|them|one)|yes|yeah|yep|ya|have it)\W*$/i.test(t)){bot('Great, paste the link here and I’ll add it.');return}
+data[s.k]=v2;i++;
+if(i<steps.length)ask(true);else recap('Thanks, '+data.name+'! Here’s what I’ll send to Rajvan:');
+}
+function ai(){busy=true;setChips();var d=dots();fetch(AI_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:hist.slice(-20)})}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){busy=false;var r=String(j.reply||'');hist.push({role:'assistant',content:r});d.className='m b';d.textContent=r;log.scrollTop=log.scrollHeight;if(j.lead&&typeof j.lead==='object'){data=j.lead;submit()}}).catch(function(){busy=false;AI_ENDPOINT='';data={};i=0;d.className='m b';d.textContent='Sorry, I’m having trouble right now. Let me just take your details instead.';setTimeout(function(){ask(false)},700)})}
+function submit(){busy=true;setChips();var fd=new FormData();fd.append('access_key',KEY);fd.append('subject','New Rajvan Studio enquiry');fd.append('from_name','Rajvan Studio website');fd.append('botcheck','');
+var msg='';Object.keys(data).forEach(function(k){if(k==='name'||k==='email')return;msg+=k+': '+String(data[k]).slice(0,1000)+'\n'});if(notes.length)msg+='questions: '+notes.join(' | ')+'\n';
 fd.append('name',String(data.name||'').slice(0,100));fd.append('email',String(data.email||'').slice(0,200));fd.append('message',msg||summary());
-fetch('https://api.web3forms.com/submit',{method:'POST',body:fd}).then(function(r){return r.json()}).then(function(j){busy=false;if(!j.success)throw 0;sent=true;setChips();say('Done! Your enquiry is with Rajvan, and he’ll reply to '+data.email+' soon.')}).catch(function(){busy=false;say('I couldn’t send that from here. Please email '+MAIL+' directly with those details.')})}
+fetch('https://api.web3forms.com/submit',{method:'POST',body:fd}).then(function(r){return r.json()}).then(function(j){busy=false;if(!j.success)throw 0;sent=true;bot('Done! Your enquiry is with Rajvan, and he’ll reply to '+data.email+' soon. Thanks, '+(String(data.name||'').split(' ')[0]||'and talk soon')+'!')}).catch(function(){busy=false;bot('I couldn’t send that from here. Please email '+MAIL+' directly with those details.')})}
 form.addEventListener('submit',function(e){e.preventDefault();handle(inp.value)});
 })();
 (function(){
